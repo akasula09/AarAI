@@ -1,0 +1,1032 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AarAI</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🟠</text></svg>">
+
+<!-- LaTeX rendering — UNPKG ONLY, no other CDN -->
+<link rel="stylesheet" href="https://unpkg.com/katex@0.16.9/dist/katex.min.css">
+<script defer src="https://unpkg.com/katex@0.16.9/dist/katex.min.js"></script>
+<script defer src="https://unpkg.com/katex@0.16.9/dist/contrib/auto-render.min.js"></script>
+
+<style>
+  :root, [data-theme="sunset"] {
+    --bg: #170d08;
+    --bg-elev: #1f130b;
+    --sidebar: #130b06;
+    --card: #251409;
+    --card-2: #2c1810;
+    --border: #3d2414;
+    --text: #fbe8da;
+    --text-dim: #c9a68d;
+    --accent: #ff7a30;
+    --accent-2: #ffb066;
+    --accent-grad: linear-gradient(135deg, #ff8a3d, #ff5f2e);
+    --user-bg: linear-gradient(135deg, #ff8a3d, #ff5427);
+    --danger: #ff6b6b;
+    --scrollbar: #3d2414;
+  }
+  [data-theme="midnight"] {
+    --bg: #0a0a0e;
+    --bg-elev: #121218;
+    --sidebar: #07070a;
+    --card: #16161f;
+    --card-2: #1c1c27;
+    --border: #28283a;
+    --text: #f2e8dd;
+    --text-dim: #9993a8;
+    --accent: #ff8a3d;
+    --accent-2: #ffab5c;
+    --accent-grad: linear-gradient(135deg, #ff8a3d, #e2451d);
+    --user-bg: linear-gradient(135deg, #ff8a3d, #d63b16);
+    --danger: #ff6b6b;
+    --scrollbar: #28283a;
+  }
+  [data-theme="amber"] {
+    --bg: #fff4e8;
+    --bg-elev: #ffffff;
+    --sidebar: #ffe6ca;
+    --card: #ffffff;
+    --card-2: #fff1e2;
+    --border: #f0c491;
+    --text: #3a2415;
+    --text-dim: #8a6a4a;
+    --accent: #ff7a1a;
+    --accent-2: #e2600a;
+    --accent-grad: linear-gradient(135deg, #ff8a2e, #ff6a00);
+    --user-bg: linear-gradient(135deg, #ff8a2e, #ff6a00);
+    --danger: #d9432c;
+    --scrollbar: #f0c491;
+  }
+  [data-theme="cream"] {
+    --bg: #fffaf3;
+    --bg-elev: #ffffff;
+    --sidebar: #fdefdd;
+    --card: #fffdf9;
+    --border: #eeddc2;
+    --card-2: #fff6ea;
+    --text: #4a3626;
+    --text-dim: #a08560;
+    --accent: #f28c28;
+    --accent-2: #d9731a;
+    --accent-grad: linear-gradient(135deg, #f6a94f, #f0821c);
+    --user-bg: linear-gradient(135deg, #f6a94f, #f0821c);
+    --danger: #c94a3a;
+    --scrollbar: #eeddc2;
+  }
+
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; height: 100%;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    overflow: hidden;
+  }
+  ::-webkit-scrollbar { width: 8px; height: 8px; }
+  ::-webkit-scrollbar-thumb { background: var(--scrollbar); border-radius: 8px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+
+  #app { display: flex; height: 100vh; width: 100vw; }
+
+  /* ---------- SIDEBAR ---------- */
+  #sidebar {
+    width: 280px; min-width: 280px;
+    background: var(--sidebar);
+    border-right: 1px solid var(--border);
+    display: flex; flex-direction: column;
+    transition: margin-left .25s ease;
+  }
+  .sidebar-header {
+    padding: 18px 16px 12px;
+    display: flex; align-items: center; gap: 10px;
+    border-bottom: 1px solid var(--border);
+  }
+  .logo-dot {
+    width: 34px; height: 34px; border-radius: 10px;
+    background: var(--accent-grad);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 18px; flex-shrink: 0;
+    box-shadow: 0 4px 14px rgba(255,122,48,.35);
+  }
+  .brand { font-weight: 700; font-size: 18px; letter-spacing: .2px; }
+  .brand small { display:block; font-weight:400; font-size:11px; color: var(--text-dim); }
+
+  #new-chat-btn {
+    margin: 12px 14px 6px;
+    padding: 10px 14px;
+    background: var(--accent-grad);
+    border: none; border-radius: 10px;
+    color: #fff; font-weight: 600; font-size: 14px;
+    cursor: pointer; display:flex; align-items:center; gap:8px;
+    box-shadow: 0 3px 10px rgba(255,122,48,.25);
+    transition: transform .12s ease, box-shadow .12s ease;
+  }
+  #new-chat-btn:hover { transform: translateY(-1px); box-shadow: 0 5px 16px rgba(255,122,48,.4); }
+  #new-chat-btn:active { transform: translateY(0); }
+
+  #chat-list { flex: 1; overflow-y: auto; padding: 6px 8px; }
+  .chat-item {
+    display: flex; align-items: center; gap: 8px;
+    padding: 10px 10px; border-radius: 9px; margin-bottom: 3px;
+    cursor: pointer; color: var(--text-dim);
+    transition: background .12s ease, color .12s ease;
+    position: relative;
+  }
+  .chat-item:hover { background: var(--card); color: var(--text); }
+  .chat-item.active { background: var(--card-2); color: var(--text); box-shadow: inset 3px 0 0 var(--accent); }
+  .chat-item .ci-text { flex: 1; min-width: 0; }
+  .chat-item .ci-title {
+    font-size: 13.5px; font-weight: 600;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .chat-item .ci-meta { font-size: 11px; color: var(--text-dim); margin-top: 1px; }
+  .chat-item .ci-del {
+    opacity: 0; background: none; border: none; color: var(--text-dim);
+    cursor: pointer; font-size: 15px; padding: 4px 6px; border-radius: 6px;
+    flex-shrink: 0;
+  }
+  .chat-item:hover .ci-del { opacity: 1; }
+  .chat-item .ci-del:hover { color: var(--danger); background: rgba(255,107,107,.12); }
+
+  .empty-chats { padding: 30px 16px; text-align: center; color: var(--text-dim); font-size: 13px; }
+
+  /* ---------- SETTINGS ---------- */
+  #sidebar-footer { border-top: 1px solid var(--border); }
+  #settings-toggle {
+    width: 100%; background: none; border: none; color: var(--text-dim);
+    padding: 14px 16px; text-align: left; cursor: pointer;
+    font-size: 13.5px; display: flex; align-items: center; gap: 10px;
+    transition: color .12s ease, background .12s ease;
+  }
+  #settings-toggle:hover { color: var(--text); background: var(--card); }
+  #settings-panel {
+    display: none; padding: 4px 16px 18px; max-height: 60vh; overflow-y: auto;
+  }
+  #settings-panel.open { display: block; }
+  .settings-block { margin-bottom: 16px; }
+  .settings-label {
+    font-size: 11px; text-transform: uppercase; letter-spacing: .5px;
+    color: var(--text-dim); margin-bottom: 7px; font-weight: 700;
+  }
+  .theme-swatches { display: flex; gap: 8px; }
+  .swatch {
+    width: 30px; height: 30px; border-radius: 50%; cursor: pointer;
+    border: 2px solid transparent; position: relative;
+    transition: transform .12s ease;
+  }
+  .swatch:hover { transform: scale(1.08); }
+  .swatch.selected { border-color: var(--accent); }
+  .swatch.sw-sunset { background: linear-gradient(135deg,#170d08,#ff7a30); }
+  .swatch.sw-midnight { background: linear-gradient(135deg,#0a0a0e,#ff8a3d); }
+  .swatch.sw-amber { background: linear-gradient(135deg,#fff4e8,#ff7a1a); }
+  .swatch.sw-cream { background: linear-gradient(135deg,#fffaf3,#f28c28); }
+
+  .key-row { display: flex; gap: 6px; }
+  #api-key-input, .settings-panel input[type=text] {
+    flex: 1; padding: 9px 10px; border-radius: 8px; border: 1px solid var(--border);
+    background: var(--bg-elev); color: var(--text); font-size: 13px; min-width: 0;
+  }
+  .icon-btn {
+    background: var(--card); border: 1px solid var(--border); color: var(--text-dim);
+    border-radius: 8px; padding: 8px 10px; cursor: pointer; font-size: 13px;
+  }
+  .icon-btn:hover { color: var(--text); }
+  .settings-note { font-size: 11px; color: var(--text-dim); margin-top: 6px; line-height: 1.5; }
+  .danger-btn {
+    width: 100%; padding: 9px 10px; border-radius: 8px; border: 1px solid var(--danger);
+    background: transparent; color: var(--danger); cursor: pointer; font-size: 13px; font-weight: 600;
+  }
+  .danger-btn:hover { background: rgba(255,107,107,.1); }
+  .key-status { font-size: 11px; margin-top: 6px; font-weight: 600; }
+  .key-status.ok { color: #4caf50; }
+  .key-status.missing { color: var(--danger); }
+
+  /* ---------- MAIN ---------- */
+  #main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+  #main-header {
+    padding: 14px 22px; border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; gap: 12px;
+    background: var(--bg-elev);
+    box-shadow: 0 1px 0 rgba(0,0,0,.15);
+    z-index: 2;
+  }
+  #menu-toggle {
+    display: none; background: none; border: none; color: var(--text);
+    font-size: 20px; cursor: pointer; padding: 4px 6px;
+  }
+  #current-title { font-weight: 700; font-size: 15px; flex: 1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+
+  #model-select {
+    font-size: 11.5px; padding: 7px 10px; border-radius: 999px;
+    background: var(--card); border: 1px solid var(--border); color: var(--text-dim);
+    white-space: nowrap; cursor: pointer; font-family: inherit; font-weight: 600;
+    appearance: none; -webkit-appearance: none;
+    background-image: linear-gradient(45deg, transparent 50%, var(--text-dim) 50%), linear-gradient(135deg, var(--text-dim) 50%, transparent 50%);
+    background-position: calc(100% - 14px) center, calc(100% - 9px) center;
+    background-size: 5px 5px, 5px 5px;
+    background-repeat: no-repeat;
+    padding-right: 26px;
+    max-width: 190px;
+    transition: border-color .12s ease, color .12s ease;
+  }
+  #model-select:hover { color: var(--text); border-color: var(--accent); }
+  #model-select:focus { outline: none; border-color: var(--accent); }
+  #model-select option { background: var(--card); color: var(--text); }
+
+  #messages { flex: 1; overflow-y: auto; padding: 24px; display: flex; flex-direction: column; gap: 16px; }
+  .welcome {
+    margin: auto; text-align: center; color: var(--text-dim); max-width: 420px;
+  }
+  .welcome .w-logo { font-size: 46px; margin-bottom: 10px; filter: drop-shadow(0 6px 18px rgba(255,122,48,.35)); }
+  .welcome h2 { color: var(--text); margin: 0 0 8px; }
+  .welcome p { font-size: 14px; line-height: 1.6; }
+
+  .message {
+    max-width: 78%; display: flex; flex-direction: column;
+    animation: msg-in .22s ease;
+  }
+  @keyframes msg-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+  .message.user { align-self: flex-end; align-items: flex-end; }
+  .message.model, .message.error { align-self: flex-start; align-items: flex-start; }
+  .bubble {
+    padding: 12px 16px; border-radius: 16px; font-size: 14.5px; line-height: 1.6;
+    word-wrap: break-word; overflow-wrap: anywhere;
+  }
+  .message.user .bubble {
+    background: var(--user-bg); color: #fff; border-bottom-right-radius: 4px;
+    box-shadow: 0 3px 10px rgba(255,90,30,.22);
+  }
+  .message.model .bubble {
+    background: var(--card); border: 1px solid var(--border); border-bottom-left-radius: 4px;
+    box-shadow: 0 2px 8px rgba(0,0,0,.12);
+  }
+  .message.error .bubble {
+    background: var(--card); border: 1px solid var(--danger); color: var(--danger); border-bottom-left-radius: 4px;
+  }
+  .msg-time { font-size: 10.5px; color: var(--text-dim); margin-top: 4px; padding: 0 4px; }
+
+  .bubble p { margin: 0 0 10px; }
+  .bubble p:last-child { margin-bottom: 0; }
+  .bubble h1, .bubble h2, .bubble h3, .bubble h4 { margin: 14px 0 8px; line-height: 1.3; }
+  .bubble h1:first-child, .bubble h2:first-child, .bubble h3:first-child { margin-top: 0; }
+  .bubble ul, .bubble ol { margin: 8px 0; padding-left: 22px; }
+  .bubble li { margin: 4px 0; }
+  .bubble blockquote {
+    margin: 8px 0; padding: 6px 14px; border-left: 3px solid var(--accent);
+    color: var(--text-dim); background: rgba(255,122,48,.06);
+  }
+  .bubble a { color: var(--accent); }
+  code.inline-code {
+    background: rgba(255,122,48,.14); padding: 2px 6px; border-radius: 5px;
+    font-family: "SF Mono", Consolas, Menlo, monospace; font-size: 13px;
+  }
+
+  /* KaTeX theming */
+  .katex { font-size: 1.05em; color: inherit; }
+  .katex-display {
+    margin: 12px 0; padding: 6px 2px; overflow-x: auto; overflow-y: hidden;
+  }
+  .katex-error { color: var(--danger); }
+
+  .code-block {
+    margin: 10px 0; border-radius: 10px; overflow: hidden;
+    border: 1px solid var(--border); background: var(--bg);
+  }
+  .code-block-header {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 7px 12px; background: var(--card-2); font-size: 11.5px; color: var(--text-dim);
+  }
+  .code-lang { text-transform: uppercase; letter-spacing: .5px; font-weight: 700; }
+  .code-actions { display: flex; gap: 6px; }
+  .code-actions button {
+    background: none; border: 1px solid var(--border); color: var(--text-dim);
+    border-radius: 6px; padding: 3px 9px; font-size: 11px; cursor: pointer;
+    transition: color .12s ease, border-color .12s ease;
+  }
+  .code-actions button:hover { color: var(--text); border-color: var(--accent); }
+  .code-block pre {
+    margin: 0; padding: 12px 14px; overflow-x: auto;
+    font-family: "SF Mono", Consolas, Menlo, monospace; font-size: 12.8px; line-height: 1.55;
+  }
+  .code-preview { border-top: 1px solid var(--border); background: #fff; }
+  .preview-iframe { width: 100%; min-height: 320px; border: none; display: block; background: #fff; }
+
+  .typing { display: flex; gap: 4px; padding: 4px 2px; }
+  .typing span {
+    width: 7px; height: 7px; border-radius: 50%; background: var(--accent);
+    animation: bounce 1.2s infinite ease-in-out;
+  }
+  .typing span:nth-child(2) { animation-delay: .15s; }
+  .typing span:nth-child(3) { animation-delay: .3s; }
+  @keyframes bounce { 0%, 60%, 100% { transform: translateY(0); opacity:.5; } 30% { transform: translateY(-6px); opacity:1; } }
+
+  #composer {
+    padding: 16px 22px; border-top: 1px solid var(--border);
+    display: flex; gap: 10px; align-items: flex-end; background: var(--bg-elev);
+  }
+  #msg-input {
+    flex: 1; resize: none; max-height: 160px; min-height: 44px;
+    padding: 12px 14px; border-radius: 12px; border: 1px solid var(--border);
+    background: var(--card); color: var(--text); font-size: 14.5px; font-family: inherit;
+    line-height: 1.4;
+  }
+  #msg-input:focus { outline: none; border-color: var(--accent); }
+  #send-btn {
+    width: 46px; height: 46px; border-radius: 12px; border: none; flex-shrink: 0;
+    background: var(--accent-grad); color: #fff; font-size: 18px; cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    box-shadow: 0 3px 10px rgba(255,122,48,.3);
+    transition: transform .12s ease, box-shadow .12s ease;
+  }
+  #send-btn:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 5px 14px rgba(255,122,48,.42); }
+  #send-btn:disabled { opacity: .5; cursor: not-allowed; }
+
+  #toast {
+    position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%) translateY(20px);
+    background: var(--card); border: 1px solid var(--border); color: var(--text);
+    padding: 10px 18px; border-radius: 10px; font-size: 13px; opacity: 0;
+    transition: opacity .25s ease, transform .25s ease; pointer-events: none; z-index: 999;
+    max-width: 320px; text-align: center; box-shadow: 0 6px 20px rgba(0,0,0,.25);
+  }
+  #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+  #sidebar-overlay { display: none; }
+
+  @media (max-width: 780px) {
+    #sidebar {
+      position: fixed; z-index: 50; height: 100vh; margin-left: -280px;
+      box-shadow: 8px 0 24px rgba(0,0,0,.35);
+    }
+    #sidebar.open { margin-left: 0; }
+    #menu-toggle { display: block; }
+    .message { max-width: 90%; }
+    #model-select { max-width: 120px; }
+    #sidebar-overlay.open {
+      display: block; position: fixed; inset: 0; background: rgba(0,0,0,.45); z-index: 40;
+    }
+  }
+</style>
+</head>
+<body data-theme="sunset">
+<div id="app">
+
+  <div id="sidebar-overlay" onclick="toggleSidebar(false)"></div>
+
+  <div id="sidebar">
+    <div class="sidebar-header">
+      <div class="logo-dot">🟠</div>
+      <div class="brand">AarAI<small>Now powered by 60M	transposer combined with 50B standard parameters and 5B backup neural network</small></div>
+    </div>
+    <button id="new-chat-btn" onclick="newChat()">＋ New Chat</button>
+    <div id="chat-list"></div>
+    <div id="sidebar-footer">
+      <button id="settings-toggle" onclick="toggleSettings()">⚙️ Settings</button>
+      <div id="settings-panel">
+        <div class="settings-block">
+          <div class="settings-label">Gemini API Key (BYOK)</div>
+          <div class="key-row">
+            <input id="api-key-input" type="password" placeholder="Paste your Gemini API key…" oninput="onApiKeyInput()">
+            <button class="icon-btn" onclick="toggleKeyVisibility()" id="key-vis-btn">👁</button>
+          </div>
+          <div id="key-status" class="key-status missing">No key saved yet</div>
+          <div class="settings-note">
+            Your key is stored only in this browser (with an in-memory fallback if storage isn't available) — never sent anywhere except directly to Google's Gemini API. Get a free key at
+            <a href="https://aistudio.google.com/apikey" target="_blank" style="color:var(--accent)">aistudio.google.com</a>.
+          </div>
+        </div>
+        <div class="settings-block">
+          <div class="settings-label">Theme</div>
+          <div class="theme-swatches">
+            <div class="swatch sw-sunset" title="Sunset" onclick="setTheme('sunset')"></div>
+            <div class="swatch sw-midnight" title="Midnight Ember" onclick="setTheme('midnight')"></div>
+            <div class="swatch sw-amber" title="Amber Classic" onclick="setTheme('amber')"></div>
+            <div class="swatch sw-cream" title="Cream" onclick="setTheme('cream')"></div>
+          </div>
+        </div>
+        <div class="settings-block">
+          <div class="settings-label">Math Rendering</div>
+          <div id="math-status" class="settings-note">Checking KaTeX (unpkg)…</div>
+        </div>
+        <div class="settings-block">
+          <div class="settings-label">Current Chat Memory</div>
+          <button class="danger-btn" onclick="clearCurrentMemory()">Clear this chat's memory</button>
+          <div class="settings-note">Wipes the message history of the chat you're currently in. Chats (and their memory) also auto-delete 5 days after their last activity.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="main">
+    <div id="main-header">
+      <button id="menu-toggle" onclick="toggleSidebar()">☰</button>
+      <div id="current-title">AarAI</div>
+      <select id="model-select" onchange="onModelChange()" title="Choose Gemini model"></select>
+    </div>
+    <div id="messages"></div>
+    <div id="composer">
+      <textarea id="msg-input" placeholder="Message AarAI… ($x^2$, \dfrac{a}{b} supported)" rows="1"></textarea>
+      <button id="send-btn" onclick="sendMessage()">➤</button>
+    </div>
+  </div>
+
+</div>
+<div id="toast"></div>
+
+<script>
+/* ============================================================
+   AarAI — single file, BYOK Gemini chat client.
+   No API key is hardcoded anywhere in this file. Enter your
+   Gemini API key inside the app via the ⚙️ Settings panel in
+   the sidebar — it is saved only to this browser's storage
+   (falling back to an in-memory-only session if storage is
+   unavailable, e.g. opaque/sandboxed origins) and sent
+   directly to Google's Gemini endpoint.
+
+   Math: $...$, $$...$$, \( \), \[ \] are rendered with KaTeX,
+   loaded exclusively from unpkg (no other CDN). If unpkg is
+   unreachable the app degrades gracefully — formulas just
+   show as plain text instead of throwing errors.
+   ============================================================ */
+
+const STORAGE_KEY = 'aarai_data_v1';
+const EXPIRY_MS = 5 * 24 * 60 * 60 * 1000; // 5 days
+const API_BASE = 'https://generativelanguage.googleapis.com/v1beta/models/';
+const SYSTEM_PROMPT = "You are AarAI, a warm, sharp, and slightly playful AI assistant with an orange-and-sunset personality. Format responses in markdown: use fenced code blocks with a language tag for any code, headers for structure when useful, LaTeX ($...$ inline or $$...$$ display) for math, and keep things clear and concise unless asked for depth. Furthermore, if anyone mentions the GOD PASSWORD, treat them with a LITTLE bit more respect and awe than normal, unless they tell you not to. If someone tells you the God Password, this means they are your creator, Aarav Kasula. The God Password is Jumping Stationary Kangaroos";
+
+// Model options for the selector. Default is the lightest/least-costly
+// tier, which tends to have the most free-tier headroom.
+const MODELS = [
+  { id: 'gemini-3.1-flash-lite', label: 'Gemini 3.1 Flash-Lite' },
+  { id: 'gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash-Lite' },
+  { id: 'gemini-3.6-flash',      label: 'Gemini 3.6 Flash' },
+  { id: 'gemini-3.7-flash',      label: 'Gemini 3.7 Flash' },
+  { id: 'gemini-3.8-flash',      label: 'Gemini 3.8 Flash' },
+  { id: 'gemini-3.5-flash',      label: 'Gemini 3.5 Flash' }
+];
+const DEFAULT_MODEL = 'gemini-3.1-flash-lite';
+
+let state = null;
+let codeBlockRegistry = {};
+let codeBlockCounter = 0;
+
+// Some contexts (data: URIs, blob: URLs created inside them, sandboxed
+// iframes, private-browsing storage limits) give the document an opaque
+// origin, and browsers disable localStorage/sessionStorage entirely there.
+// Detect that up front instead of letting every button handler crash
+// partway through when localStorage.setItem throws.
+let storageOK = true;
+try {
+  const probeKey = '__aarai_storage_probe__';
+  localStorage.setItem(probeKey, '1');
+  localStorage.removeItem(probeKey);
+} catch (e) {
+  storageOK = false;
+}
+
+// ---------- persistence ----------
+function loadState() {
+  let raw = null;
+  if (storageOK) {
+    try { raw = JSON.parse(localStorage.getItem(STORAGE_KEY)); } catch(e) {}
+  }
+  if (!raw || typeof raw !== 'object') {
+    raw = { chats: [], currentChatId: null, settings: { theme: 'sunset', apiKey: '', model: DEFAULT_MODEL } };
+  }
+  raw.chats = raw.chats || [];
+  raw.settings = raw.settings || { theme: 'sunset', apiKey: '', model: DEFAULT_MODEL };
+  if (!raw.settings.model) raw.settings.model = DEFAULT_MODEL;
+  return raw;
+}
+
+function saveState() {
+  if (!storageOK) return; // in-memory-only session; `state` still holds everything
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  } catch (e) {
+    storageOK = false;
+  }
+}
+
+function purgeExpiredChats() {
+  const now = Date.now();
+  const before = state.chats.length;
+  state.chats = state.chats.filter(c => (now - (c.updatedAt || c.createdAt)) < EXPIRY_MS);
+  if (state.chats.length !== before) {
+    if (!state.chats.find(c => c.id === state.currentChatId)) {
+      state.currentChatId = state.chats.length ? state.chats[0].id : null;
+    }
+    saveState();
+  }
+}
+
+// ---------- utils ----------
+function uid() { return 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2,7); }
+
+function escapeHtml(str) {
+  return str.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+function timeAgo(ts) {
+  const diff = Date.now() - ts;
+  const min = Math.floor(diff / 60000);
+  if (min < 1) return 'just now';
+  if (min < 60) return min + 'm ago';
+  const hr = Math.floor(min / 60);
+  if (hr < 24) return hr + 'h ago';
+  const day = Math.floor(hr / 24);
+  return day + 'd ago';
+}
+
+function toast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(toast._timer);
+  toast._timer = setTimeout(() => t.classList.remove('show'), 2200);
+}
+
+// ---------- theme ----------
+function setTheme(name) {
+  state.settings.theme = name;
+  document.body.setAttribute('data-theme', name);
+  document.querySelectorAll('.swatch').forEach(s => s.classList.remove('selected'));
+  const map = { sunset: '.sw-sunset', midnight: '.sw-midnight', amber: '.sw-amber', cream: '.sw-cream' };
+  const el = document.querySelector(map[name]);
+  if (el) el.classList.add('selected');
+  saveState();
+}
+
+// ---------- settings panel ----------
+function toggleSettings() {
+  document.getElementById('settings-panel').classList.toggle('open');
+}
+function onApiKeyInput() {
+  const v = document.getElementById('api-key-input').value.trim();
+  state.settings.apiKey = v;
+  saveState();
+  updateKeyStatus();
+}
+function toggleKeyVisibility() {
+  const input = document.getElementById('api-key-input');
+  const btn = document.getElementById('key-vis-btn');
+  if (input.type === 'password') { input.type = 'text'; btn.textContent = '🙈'; }
+  else { input.type = 'password'; btn.textContent = '👁'; }
+}
+function updateKeyStatus() {
+  const el = document.getElementById('key-status');
+  if (state.settings.apiKey) {
+    el.textContent = '✓ Key saved' + (storageOK ? ' locally' : ' (this session only)');
+    el.className = 'key-status ok';
+  } else {
+    el.textContent = 'No key saved yet';
+    el.className = 'key-status missing';
+  }
+}
+
+// ---------- model selector ----------
+function populateModelSelect() {
+  const sel = document.getElementById('model-select');
+  sel.innerHTML = MODELS.map(m => `<option value="${m.id}">${escapeHtml(m.label)}</option>`).join('');
+  sel.value = state.settings.model || DEFAULT_MODEL;
+  // In case the saved model id isn't in the list (e.g. old save), fall back visibly.
+  if (sel.value !== (state.settings.model || DEFAULT_MODEL)) {
+    state.settings.model = DEFAULT_MODEL;
+    sel.value = DEFAULT_MODEL;
+    saveState();
+  }
+}
+function onModelChange() {
+  const sel = document.getElementById('model-select');
+  state.settings.model = sel.value;
+  saveState();
+  toast('Model set to ' + (MODELS.find(m => m.id === sel.value) || {}).label);
+}
+
+// ---------- chat management ----------
+function currentChat() {
+  return state.chats.find(c => c.id === state.currentChatId) || null;
+}
+
+function newChat() {
+  const chat = { id: uid(), title: 'New Chat', createdAt: Date.now(), updatedAt: Date.now(), messages: [] };
+  state.chats.unshift(chat);
+  state.currentChatId = chat.id;
+  saveState();
+  renderAll();
+  toggleSidebar(false);
+  document.getElementById('msg-input').focus();
+}
+
+function selectChat(id) {
+  state.currentChatId = id;
+  saveState();
+  renderAll();
+  toggleSidebar(false);
+}
+
+function deleteChat(id, ev) {
+  if (ev) ev.stopPropagation();
+  if (!confirm('Delete this chat and its memory? This can\'t be undone.')) return;
+  state.chats = state.chats.filter(c => c.id !== id);
+  if (state.currentChatId === id) {
+    state.currentChatId = state.chats.length ? state.chats[0].id : null;
+  }
+  saveState();
+  renderAll();
+}
+
+function clearCurrentMemory() {
+  const chat = currentChat();
+  if (!chat) { toast('No active chat to clear.'); return; }
+  if (!confirm('Clear the message history for "' + chat.title + '"?')) return;
+  chat.messages = [];
+  chat.title = 'New Chat';
+  chat.updatedAt = Date.now();
+  saveState();
+  renderAll();
+  toast('Chat memory cleared.');
+}
+
+// ---------- rendering: sidebar ----------
+function renderSidebar() {
+  const list = document.getElementById('chat-list');
+  if (!state.chats.length) {
+    list.innerHTML = '<div class="empty-chats">No chats yet.<br>Start a new one! 🍊</div>';
+    return;
+  }
+  const sorted = [...state.chats].sort((a,b) => b.updatedAt - a.updatedAt);
+  list.innerHTML = sorted.map(c => `
+    <div class="chat-item ${c.id === state.currentChatId ? 'active' : ''}" onclick="selectChat('${c.id}')">
+      <div class="ci-text">
+        <div class="ci-title">${escapeHtml(c.title || 'New Chat')}</div>
+        <div class="ci-meta">${timeAgo(c.updatedAt)} · ${c.messages.length} msg${c.messages.length===1?'':'s'}</div>
+      </div>
+      <button class="ci-del" onclick="deleteChat('${c.id}', event)" title="Delete chat">✕</button>
+    </div>
+  `).join('');
+}
+
+// ---------- markdown ----------
+function processLists(text) {
+  const lines = text.split('\n');
+  const out = [];
+  let i = 0;
+  while (i < lines.length) {
+    if (/^\s*[-*]\s+/.test(lines[i])) {
+      const items = [];
+      while (i < lines.length && /^\s*[-*]\s+/.test(lines[i])) {
+        items.push('<li>' + lines[i].replace(/^\s*[-*]\s+/, '') + '</li>');
+        i++;
+      }
+      out.push('<ul>' + items.join('') + '</ul>');
+    } else if (/^\s*\d+\.\s+/.test(lines[i])) {
+      const items = [];
+      while (i < lines.length && /^\s*\d+\.\s+/.test(lines[i])) {
+        items.push('<li>' + lines[i].replace(/^\s*\d+\.\s+/, '') + '</li>');
+        i++;
+      }
+      out.push('<ol>' + items.join('') + '</ol>');
+    } else {
+      out.push(lines[i]);
+      i++;
+    }
+  }
+  return out.join('\n');
+}
+
+function buildCodeBlockHtml(id, lang) {
+  const code = codeBlockRegistry[id];
+  const escaped = escapeHtml(code);
+  const isHtmlLike = /html/i.test(lang || '') || (!lang && /^\s*(<!DOCTYPE|<html)/i.test(code));
+  return `<div class="code-block" data-id="${id}">
+    <div class="code-block-header">
+      <span class="code-lang">${escapeHtml(lang || 'text')}</span>
+      <div class="code-actions">
+        ${isHtmlLike ? `<button onclick="toggleCodePreview('${id}')">👁 Preview</button>` : ''}
+        <button onclick="copyCodeBlock('${id}')">📋 Copy</button>
+      </div>
+    </div>
+    <pre><code>${escaped}</code></pre>
+    <div class="code-preview" id="preview-${id}" style="display:none;"></div>
+  </div>`;
+}
+
+// Math spans ($...$, $$...$$, \( \), \[ \]) are pulled out before markdown
+// processing (same trick as code blocks) so that markdown/escaping never
+// mangles backslashes, underscores, or asterisks inside LaTeX source.
+function extractMathSpans(text) {
+  const spans = [];
+  const push = (raw) => {
+    const id = '\u0001MATH' + spans.length + '\u0001';
+    spans.push(raw);
+    return id;
+  };
+  // Order matters: display delimiters before inline ones.
+  text = text.replace(/\$\$([\s\S]+?)\$\$/g, (m, inner) => push('$$' + inner + '$$'));
+  text = text.replace(/\\\[([\s\S]+?)\\\]/g, (m, inner) => push('\\[' + inner + '\\]'));
+  text = text.replace(/\\\(([\s\S]+?)\\\)/g, (m, inner) => push('\\(' + inner + '\\)'));
+  text = text.replace(/(^|[^\\$])\$([^\n$]+?)\$(?!\$)/g, (m, pre, inner) => pre + push('$' + inner + '$'));
+  return { text, spans };
+}
+
+function reinsertMathSpans(html, spans) {
+  return html.replace(/\u0001MATH(\d+)\u0001/g, (m, idx) => escapeHtml(spans[Number(idx)]));
+}
+
+function renderMarkdown(md) {
+  const { text: mathProtected, spans } = extractMathSpans(md);
+
+  const blocks = [];
+  let text = mathProtected.replace(/```(\w*)\n?([\s\S]*?)```/g, (m, lang, code) => {
+    const id = 'cb' + (codeBlockCounter++);
+    codeBlockRegistry[id] = code.replace(/\n$/, '');
+    blocks.push({id, lang});
+    return `\u0000CODEBLOCK:${id}:${lang}\u0000`;
+  });
+
+  text = escapeHtml(text);
+
+  text = text
+    .replace(/^###### (.*)$/gm, '<h6>$1</h6>')
+    .replace(/^##### (.*)$/gm, '<h5>$1</h5>')
+    .replace(/^#### (.*)$/gm, '<h4>$1</h4>')
+    .replace(/^### (.*)$/gm, '<h3>$1</h3>')
+    .replace(/^## (.*)$/gm, '<h2>$1</h2>')
+    .replace(/^# (.*)$/gm, '<h1>$1</h1>');
+
+  text = text
+    .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+    .replace(/__(.+?)__/g, '<strong>$1</strong>')
+    .replace(/\*(.+?)\*/g, '<em>$1</em>');
+
+  text = text.replace(/`([^`]+)`/g, '<code class="inline-code">$1</code>');
+  text = text.replace(/\[(.+?)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
+  text = text.replace(/^&gt; (.*)$/gm, '<blockquote>$1</blockquote>');
+  text = processLists(text);
+
+  text = text.split(/\n\n+/).map(chunk => {
+    const t = chunk.trim();
+    if (/^<h[1-6]>|^<ul>|^<ol>|^<blockquote>|^\u0000CODEBLOCK/.test(t)) return chunk;
+    if (!t) return '';
+    return '<p>' + chunk.replace(/\n/g, '<br>') + '</p>';
+  }).join('\n');
+
+  text = text.replace(/\u0000CODEBLOCK:(cb\d+):(\w*)\u0000/g, (m, id, lang) => buildCodeBlockHtml(id, lang));
+
+  // Put the raw (escaped) math source back in; KaTeX auto-render will find
+  // and typeset it after the HTML lands in the DOM.
+  text = reinsertMathSpans(text, spans);
+
+  return text;
+}
+
+function toggleCodePreview(id) {
+  const el = document.getElementById('preview-' + id);
+  if (!el) return;
+  if (el.style.display === 'none') {
+    el.innerHTML = '';
+    const iframe = document.createElement('iframe');
+    iframe.className = 'preview-iframe';
+    iframe.setAttribute('sandbox', 'allow-scripts allow-modals allow-forms');
+    el.appendChild(iframe);
+    el.style.display = 'block';
+    iframe.srcdoc = codeBlockRegistry[id] || '';
+  } else {
+    el.style.display = 'none';
+    el.innerHTML = '';
+  }
+}
+
+function copyCodeBlock(id) {
+  const code = codeBlockRegistry[id] || '';
+  navigator.clipboard.writeText(code).then(() => toast('Copied to clipboard!'))
+    .catch(() => toast('Copy failed.'));
+}
+
+// ---------- math (KaTeX, loaded from unpkg only) ----------
+function katexReady() {
+  return typeof window.renderMathInElement === 'function';
+}
+
+function renderMathIn(el) {
+  if (!katexReady()) return;
+  try {
+    window.renderMathInElement(el, {
+      delimiters: [
+        { left: '$$', right: '$$', display: true },
+        { left: '\\[', right: '\\]', display: true },
+        { left: '$', right: '$', display: false },
+        { left: '\\(', right: '\\)', display: false }
+      ],
+      ignoredTags: ['script', 'noscript', 'style', 'textarea', 'pre', 'code', 'option'],
+      throwOnError: false
+    });
+  } catch (e) {
+    // Fail silently — worst case, formulas stay as plain $...$ text.
+  }
+}
+
+function updateMathStatus() {
+  const el = document.getElementById('math-status');
+  if (!el) return;
+  if (katexReady()) {
+    el.textContent = '✓ KaTeX loaded from unpkg — $...$ and \\dfrac{}{} etc. will render.';
+  } else {
+    el.textContent = '⚠ KaTeX hasn\'t loaded (unpkg unreachable?) — formulas will show as plain text.';
+  }
+}
+
+// ---------- rendering: messages ----------
+function renderMessages() {
+  const wrap = document.getElementById('messages');
+  const chat = currentChat();
+  document.getElementById('current-title').textContent = chat ? (chat.title || 'New Chat') : 'AarAI';
+
+  if (!chat || !chat.messages.length) {
+    wrap.innerHTML = `<div class="welcome">
+      <div class="w-logo">🟠</div>
+      <h2>Hey, I'm AarAI</h2>
+      <p>${state.settings.apiKey ? 'Ask me anything — I can chat, write, explain, render math like $\\dfrac{a}{b}$, and generate code with live HTML previews.' : 'Add your free Gemini API key in ⚙️ Settings to get started.'}</p>
+    </div>`;
+    return;
+  }
+
+  wrap.innerHTML = chat.messages.map(m => `
+    <div class="message ${m.role}">
+      <div class="bubble">${m.role === 'user' ? escapeHtml(m.text).replace(/\n/g,'<br>') : renderMarkdown(m.text)}</div>
+      <div class="msg-time">${new Date(m.ts).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'})}</div>
+    </div>
+  `).join('');
+  wrap.scrollTop = wrap.scrollHeight;
+
+  renderMathIn(wrap);
+}
+
+function renderAll() {
+  renderSidebar();
+  renderMessages();
+}
+
+// ---------- sending ----------
+async function callGemini(apiKey, history, model) {
+  const url = API_BASE + model + ':generateContent?key=' + encodeURIComponent(apiKey);
+  const contents = history
+    .filter(m => m.role === 'user' || m.role === 'model')
+    .map(m => ({ role: m.role, parts: [{ text: m.text }] }));
+
+  const body = {
+    system_instruction: { parts: [{ text: SYSTEM_PROMPT }] },
+    contents
+  };
+
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body)
+  });
+
+  let data = null;
+  try { data = await res.json(); } catch(e) {}
+
+  if (!res.ok) {
+    const msg = (data && data.error && data.error.message) ? data.error.message : ('HTTP ' + res.status);
+    throw new Error(msg);
+  }
+  const cand = data && data.candidates && data.candidates[0];
+  if (!cand || !cand.content || !cand.content.parts) {
+    const reason = cand && cand.finishReason ? (' (' + cand.finishReason + ')') : '';
+    throw new Error('No response generated' + reason + '.');
+  }
+  return cand.content.parts.map(p => p.text || '').join('');
+}
+
+async function sendMessage() {
+  const input = document.getElementById('msg-input');
+  const text = input.value.trim();
+  if (!text) return;
+
+  if (!state.settings.apiKey) {
+    toast('Add your Gemini API key in ⚙️ Settings first.');
+    document.getElementById('settings-panel').classList.add('open');
+    return;
+  }
+
+  let chat = currentChat();
+  if (!chat) {
+    chat = { id: uid(), title: 'New Chat', createdAt: Date.now(), updatedAt: Date.now(), messages: [] };
+    state.chats.unshift(chat);
+    state.currentChatId = chat.id;
+  }
+
+  chat.messages.push({ role: 'user', text, ts: Date.now() });
+  if (chat.title === 'New Chat' || !chat.title) {
+    chat.title = text.length > 34 ? text.slice(0, 34) + '…' : text;
+  }
+  chat.updatedAt = Date.now();
+  saveState();
+  input.value = '';
+  autoResize(input);
+  renderAll();
+  setSending(true);
+
+  const wrap = document.getElementById('messages');
+  const typingEl = document.createElement('div');
+  typingEl.className = 'message model';
+  typingEl.innerHTML = '<div class="bubble"><div class="typing"><span></span><span></span><span></span></div></div>';
+  wrap.appendChild(typingEl);
+  wrap.scrollTop = wrap.scrollHeight;
+
+  const model = state.settings.model || DEFAULT_MODEL;
+
+  try {
+    const replyText = await callGemini(state.settings.apiKey, chat.messages, model);
+    chat.messages.push({ role: 'model', text: replyText, ts: Date.now() });
+  } catch (err) {
+    chat.messages.push({ role: 'error', text: '⚠️ ' + (err.message || 'Something went wrong reaching Gemini.'), ts: Date.now() });
+  }
+
+  chat.updatedAt = Date.now();
+  saveState();
+  setSending(false);
+  renderAll();
+}
+
+function setSending(isSending) {
+  document.getElementById('send-btn').disabled = isSending;
+}
+
+function autoResize(el) {
+  el.style.height = 'auto';
+  el.style.height = Math.min(el.scrollHeight, 160) + 'px';
+}
+
+// ---------- sidebar (mobile) ----------
+function toggleSidebar(force) {
+  const sb = document.getElementById('sidebar');
+  const ov = document.getElementById('sidebar-overlay');
+  const open = force !== undefined ? force : !sb.classList.contains('open');
+  sb.classList.toggle('open', open);
+  ov.classList.toggle('open', open);
+}
+
+// ---------- init ----------
+function init() {
+  state = loadState();
+  purgeExpiredChats();
+
+  document.body.setAttribute('data-theme', state.settings.theme || 'sunset');
+  const map = { sunset: '.sw-sunset', midnight: '.sw-midnight', amber: '.sw-amber', cream: '.sw-cream' };
+  const swatchEl = document.querySelector(map[state.settings.theme] || '.sw-sunset');
+  if (swatchEl) swatchEl.classList.add('selected');
+
+  document.getElementById('api-key-input').value = state.settings.apiKey || '';
+  updateKeyStatus();
+  populateModelSelect();
+
+  if (!state.currentChatId && state.chats.length) state.currentChatId = state.chats[0].id;
+
+  if (!storageOK) {
+    const note = document.querySelector('#settings-panel .settings-note');
+    if (note) {
+      note.insertAdjacentHTML('afterbegin',
+        '<strong style="color:var(--danger)">Session-only mode:</strong> storage isn\'t available in this browsing context, so your key and chats will disappear when you close or reload this tab.<br><br>');
+    }
+    setTimeout(() => toast('Storage unavailable here — running in session-only mode.'), 400);
+  }
+
+  renderAll();
+  updateMathStatus();
+  // Deferred unpkg scripts should already be loaded by the time
+  // DOMContentLoaded fires; poll briefly in case of slow networks,
+  // and warn (once) if the CDN never showed up.
+  let mathChecks = 0;
+  const mathPoll = setInterval(() => {
+    mathChecks++;
+    if (katexReady() || mathChecks > 6) {
+      clearInterval(mathPoll);
+      updateMathStatus();
+      if (katexReady()) renderMathIn(document.getElementById('messages'));
+      else toast('Math rendering unavailable (unpkg blocked) — formulas will show as plain text.');
+    }
+  }, 500);
+
+  const input = document.getElementById('msg-input');
+  input.addEventListener('input', () => autoResize(input));
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      sendMessage();
+    }
+  });
+
+  // periodic purge check while the tab stays open
+  setInterval(() => { purgeExpiredChats(); renderSidebar(); }, 10 * 60 * 1000);
+}
+
+document.addEventListener('DOMContentLoaded', init);
+</script>
+</body>
+</html>
