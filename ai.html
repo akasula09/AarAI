@@ -337,6 +337,7 @@
   #web-search-label { display: flex; align-items: center; gap: 5px; }
   #web-search-toggle { accent-color: var(--accent); }
   #pending-attachments { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 22px 10px; background: var(--bg-elev); }
+  .pending-video { width: min(220px, 100%); max-height: 160px; border-radius: 8px; background: #000; }
   .attachment-chip {
     display: inline-flex; align-items: center; gap: 6px; max-width: 220px;
     padding: 5px 8px; border: 1px solid var(--border); border-radius: 8px;
@@ -345,6 +346,7 @@
   .attachment-chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .attachment-chip button { border: 0; background: none; color: var(--text-dim); cursor: pointer; }
   .message-attachments { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
+  .message-video { display: block; width: min(100%, 360px); max-height: 320px; margin-top: 8px; border-radius: 10px; background: #000; }
   #msg-input {
     flex: 1; resize: none; max-height: 160px; min-height: 44px;
     padding: 12px 14px; border-radius: 12px; border: 1px solid var(--border);
@@ -453,8 +455,8 @@
     <div id="pending-attachments"></div>
     <div id="composer">
       <div id="composer-tools">
-        <label id="attach-btn" for="attachment-input" title="Attach images, audio recordings, or HTML files" tabindex="0" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();document.getElementById('attachment-input').click()}">＋ Attach</label>
-        <input id="attachment-input" type="file" accept="image/*,audio/*,.html,.htm,text/html" multiple onchange="onFilesSelected(event)">
+        <label id="attach-btn" for="attachment-input" title="Attach images, audio recordings, MP4 videos, or HTML files" tabindex="0" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();document.getElementById('attachment-input').click()}">＋ Attach</label>
+        <input id="attachment-input" type="file" accept="image/*,audio/*,video/mp4,.mp4,.html,.htm,text/html" multiple onchange="onFilesSelected(event)">
         <label id="web-search-label" title="Ask Tavily to search the web for this message">
           <input id="web-search-toggle" type="checkbox">
           Web search
@@ -506,6 +508,7 @@ let codeBlockRegistry = {};
 let codeBlockCounter = 0;
 let pendingAttachments = [];
 let isSending = false;
+let attachmentPreviewUrls = {};
 
 // Some contexts (data: URIs, blob: URLs created inside them, sandboxed
 // iframes, private-browsing storage limits) give the document an opaque
@@ -549,6 +552,8 @@ function saveState() {
 function purgeExpiredChats() {
   const now = Date.now();
   const before = state.chats.length;
+  const expiredChats = state.chats.filter(c => (now - (c.updatedAt || c.createdAt)) >= EXPIRY_MS);
+  expiredChats.forEach(releaseChatPreviews);
   state.chats = state.chats.filter(c => (now - (c.updatedAt || c.createdAt)) < EXPIRY_MS);
   if (state.chats.length !== before) {
     if (!state.chats.find(c => c.id === state.currentChatId)) {
@@ -681,6 +686,8 @@ function selectChat(id) {
 function deleteChat(id, ev) {
   if (ev) ev.stopPropagation();
   if (!confirm('Delete this chat and its memory? This can\'t be undone.')) return;
+  const deletedChat = state.chats.find(c => c.id === id);
+  if (deletedChat) releaseChatPreviews(deletedChat);
   state.chats = state.chats.filter(c => c.id !== id);
   if (state.currentChatId === id) {
     state.currentChatId = state.chats.length ? state.chats[0].id : null;
@@ -693,6 +700,7 @@ function clearCurrentMemory() {
   const chat = currentChat();
   if (!chat) { toast('No active chat to clear.'); return; }
   if (!confirm('Clear the message history for "' + chat.title + '"?')) return;
+  releaseChatPreviews(chat);
   chat.messages = [];
   chat.title = 'New Chat';
   chat.updatedAt = Date.now();
@@ -908,7 +916,7 @@ function renderMessages() {
   wrap.innerHTML = chat.messages.map(m => `
     <div class="message ${m.role}">
       <div class="bubble">${m.role === 'user' ? escapeHtml(m.text).replace(/\n/g,'<br>') : renderMarkdown(m.text)}</div>
-      ${m.role === 'user' && m.attachments && m.attachments.length ? `<div class="message-attachments">${m.attachments.map(a => `<span class="attachment-chip">${escapeHtml(a.name)}</span>`).join('')}</div>` : ''}
+      ${m.role === 'user' && m.attachments && m.attachments.length ? `<div class="message-attachments">${m.attachments.map(a => `<span class="attachment-chip">${escapeHtml(a.name)}</span>${a.previewId && attachmentPreviewUrls[a.previewId] ? `<video class="message-video" controls preload="metadata" playsinline aria-label="Video attachment: ${escapeHtml(a.name)}" src="${escapeHtml(attachmentPreviewUrls[a.previewId])}"></video>` : ''}`).join('')}</div>` : ''}
       <div class="msg-time">${new Date(m.ts).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'})}</div>
     </div>
   `).join('');
@@ -965,13 +973,16 @@ function onFilesSelected(event) {
   event.target.value = '';
   for (const file of selected) {
     const isHtml = /\.html?$/i.test(file.name) || file.type === 'text/html';
+    const isVideo = /\.mp4$/i.test(file.name) || file.type === 'video/mp4';
     const isSupported = isHtml || file.type.startsWith('image/') || file.type.startsWith('audio/') ||
-      /\.(png|jpe?g|gif|webp|bmp|heic|heif|avif|mp3|wav|ogg|oga|m4a|aac|flac|aiff?|opus|webm)$/i.test(file.name);
-    if (!isSupported) { toast('Choose an image, audio recording, or HTML file.'); continue; }
+      isVideo || /\.(png|jpe?g|gif|webp|bmp|heic|heif|avif|mp3|wav|ogg|oga|m4a|aac|flac|aiff?|opus|webm)$/i.test(file.name);
+    if (!isSupported) { toast('Choose an image, audio recording, MP4 video, or HTML file.'); continue; }
     if (isHtml && file.size > 1024 * 1024) { toast('HTML files must be 1 MB or smaller.'); continue; }
     const totalSize = pendingAttachments.reduce((sum, item) => sum + item.file.size, 0) + file.size;
     if (totalSize > 14 * 1024 * 1024) { toast('Attachments must total 14 MB or less.'); continue; }
-    pendingAttachments.push({ file, isHtml });
+    const previewId = isVideo ? uid() : '';
+    if (previewId) attachmentPreviewUrls[previewId] = URL.createObjectURL(file);
+    pendingAttachments.push({ file, isHtml, isVideo, previewId });
   }
   renderPendingAttachments();
 }
@@ -979,13 +990,28 @@ function onFilesSelected(event) {
 function renderPendingAttachments() {
   const wrap = document.getElementById('pending-attachments');
   wrap.innerHTML = pendingAttachments.map((item, index) =>
-    `<span class="attachment-chip"><span>${escapeHtml(item.file.name)}</span><button type="button" aria-label="Remove ${escapeHtml(item.file.name)}" onclick="removePendingAttachment(${index})">×</button></span>`
+    `<span class="attachment-chip"><span>${escapeHtml(item.file.name)}</span><button type="button" aria-label="Remove ${escapeHtml(item.file.name)}" onclick="removePendingAttachment(${index})">×</button></span>${item.previewId && attachmentPreviewUrls[item.previewId] ? `<video class="pending-video" controls preload="metadata" playsinline aria-label="Video attachment preview: ${escapeHtml(item.file.name)}" src="${escapeHtml(attachmentPreviewUrls[item.previewId])}"></video>` : ''}`
   ).join('');
 }
 
 function removePendingAttachment(index) {
-  pendingAttachments.splice(index, 1);
+  const [removed] = pendingAttachments.splice(index, 1);
+  if (removed.previewId) revokeAttachmentPreview(removed.previewId);
   renderPendingAttachments();
+}
+
+function revokeAttachmentPreview(previewId) {
+  const url = attachmentPreviewUrls[previewId];
+  if (url) URL.revokeObjectURL(url);
+  delete attachmentPreviewUrls[previewId];
+}
+
+function releaseChatPreviews(chat) {
+  for (const message of chat.messages || []) {
+    for (const attachment of message.attachments || []) {
+      if (attachment.previewId) revokeAttachmentPreview(attachment.previewId);
+    }
+  }
 }
 
 function readAsDataUrl(file) {
@@ -1012,7 +1038,7 @@ async function buildAttachmentParts(items) {
             bmp: 'image/bmp', heic: 'image/heic', heif: 'image/heif', avif: 'image/avif',
             mp3: 'audio/mpeg', wav: 'audio/wav', ogg: 'audio/ogg', oga: 'audio/ogg',
             m4a: 'audio/mp4', aac: 'audio/aac', flac: 'audio/flac', opus: 'audio/opus',
-            aif: 'audio/aiff', aiff: 'audio/aiff', webm: 'audio/webm'
+            aif: 'audio/aiff', aiff: 'audio/aiff', webm: 'audio/webm', mp4: 'video/mp4'
           }[file.name.split('.').pop().toLowerCase()] || 'application/octet-stream'),
           data: dataUrl.slice(dataUrl.indexOf(',') + 1)
         }
@@ -1099,7 +1125,9 @@ async function sendMessage() {
 
   chat.messages.push({
     role: 'user', text,
-    attachments: attachments.map(item => ({ name: item.file.name, type: item.file.type, size: item.file.size })),
+    attachments: attachments.map(item => ({
+      name: item.file.name, type: item.file.type, size: item.file.size, previewId: item.previewId
+    })),
     ts: Date.now()
   });
   if (chat.title === 'New Chat' || !chat.title) {
