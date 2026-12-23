@@ -185,10 +185,11 @@
   .swatch.sw-cream { background: linear-gradient(135deg,#fffaf3,#f28c28); }
 
   .key-row { display: flex; gap: 6px; }
-  #api-key-input, .settings-panel input[type=text] {
+  #api-key-input, #tavily-key-input, .settings-panel input[type=text] {
     flex: 1; padding: 9px 10px; border-radius: 8px; border: 1px solid var(--border);
     background: var(--bg-elev); color: var(--text); font-size: 13px; min-width: 0;
   }
+  #tavily-key-input { width: 100%; }
   .icon-btn {
     background: var(--card); border: 1px solid var(--border); color: var(--text-dim);
     border-radius: 8px; padding: 8px 10px; cursor: pointer; font-size: 13px;
@@ -327,6 +328,23 @@
     padding: 16px 22px; border-top: 1px solid var(--border);
     display: flex; gap: 10px; align-items: flex-end; background: var(--bg-elev);
   }
+  #composer-tools { display: flex; flex-direction: column; gap: 7px; flex-shrink: 0; }
+  #attachment-input { display: none; }
+  #attach-btn, #web-search-label {
+    color: var(--text-dim); font-size: 12px; cursor: pointer; white-space: nowrap;
+  }
+  #attach-btn:hover { color: var(--text); }
+  #web-search-label { display: flex; align-items: center; gap: 5px; }
+  #web-search-toggle { accent-color: var(--accent); }
+  #pending-attachments { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 22px 10px; background: var(--bg-elev); }
+  .attachment-chip {
+    display: inline-flex; align-items: center; gap: 6px; max-width: 220px;
+    padding: 5px 8px; border: 1px solid var(--border); border-radius: 8px;
+    background: var(--card); color: var(--text-dim); font-size: 11px;
+  }
+  .attachment-chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .attachment-chip button { border: 0; background: none; color: var(--text-dim); cursor: pointer; }
+  .message-attachments { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
   #msg-input {
     flex: 1; resize: none; max-height: 160px; min-height: 44px;
     padding: 12px 14px; border-radius: 12px; border: 1px solid var(--border);
@@ -398,6 +416,12 @@
           </div>
         </div>
         <div class="settings-block">
+          <div class="settings-label">Tavily API key</div>
+          <input id="tavily-key-input" type="password" placeholder="Paste your Tavily API key…" oninput="onTavilyKeyInput()">
+          <div id="tavily-key-status" class="key-status missing">No key saved yet</div>
+          <div class="settings-note">Stored only in this browser and sent directly to Tavily when you approve a web search.</div>
+        </div>
+        <div class="settings-block">
           <div class="settings-label">Theme</div>
           <div class="theme-swatches">
             <div class="swatch sw-sunset" title="Sunset" onclick="setTheme('sunset')"></div>
@@ -426,7 +450,16 @@
       <select id="model-select" onchange="onModelChange()" title="Choose Gemini model"></select>
     </div>
     <div id="messages"></div>
+    <div id="pending-attachments"></div>
     <div id="composer">
+      <div id="composer-tools">
+        <label id="attach-btn" for="attachment-input" title="Attach images, audio recordings, or HTML files" tabindex="0" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();document.getElementById('attachment-input').click()}">＋ Attach</label>
+        <input id="attachment-input" type="file" accept="image/*,audio/*,.html,.htm,text/html" multiple onchange="onFilesSelected(event)">
+        <label id="web-search-label" title="Ask Tavily to search the web for this message">
+          <input id="web-search-toggle" type="checkbox">
+          Web search
+        </label>
+      </div>
       <textarea id="msg-input" placeholder="Message AarAI… ($x^2$, \dfrac{a}{b} supported)" rows="1"></textarea>
       <button id="send-btn" onclick="sendMessage()">➤</button>
     </div>
@@ -471,6 +504,8 @@ const DEFAULT_MODEL = 'gemini-3.1-flash-lite';
 let state = null;
 let codeBlockRegistry = {};
 let codeBlockCounter = 0;
+let pendingAttachments = [];
+let isSending = false;
 
 // Some contexts (data: URIs, blob: URLs created inside them, sandboxed
 // iframes, private-browsing storage limits) give the document an opaque
@@ -493,10 +528,11 @@ function loadState() {
     try { raw = JSON.parse(localStorage.getItem(STORAGE_KEY)); } catch(e) {}
   }
   if (!raw || typeof raw !== 'object') {
-    raw = { chats: [], currentChatId: null, settings: { theme: 'sunset', apiKey: '', model: DEFAULT_MODEL } };
+    raw = { chats: [], currentChatId: null, settings: { theme: 'sunset', apiKey: '', tavilyApiKey: '', model: DEFAULT_MODEL } };
   }
   raw.chats = raw.chats || [];
-  raw.settings = raw.settings || { theme: 'sunset', apiKey: '', model: DEFAULT_MODEL };
+  raw.settings = raw.settings || { theme: 'sunset', apiKey: '', tavilyApiKey: '', model: DEFAULT_MODEL };
+  if (typeof raw.settings.tavilyApiKey !== 'string') raw.settings.tavilyApiKey = '';
   if (!raw.settings.model) raw.settings.model = DEFAULT_MODEL;
   return raw;
 }
@@ -578,6 +614,21 @@ function toggleKeyVisibility() {
 function updateKeyStatus() {
   const el = document.getElementById('key-status');
   if (state.settings.apiKey) {
+    el.textContent = '✓ Key saved' + (storageOK ? ' locally' : ' (this session only)');
+    el.className = 'key-status ok';
+  } else {
+    el.textContent = 'No key saved yet';
+    el.className = 'key-status missing';
+  }
+}
+function onTavilyKeyInput() {
+  state.settings.tavilyApiKey = document.getElementById('tavily-key-input').value.trim();
+  saveState();
+  updateTavilyKeyStatus();
+}
+function updateTavilyKeyStatus() {
+  const el = document.getElementById('tavily-key-status');
+  if (state.settings.tavilyApiKey) {
     el.textContent = '✓ Key saved' + (storageOK ? ' locally' : ' (this session only)');
     el.className = 'key-status ok';
   } else {
@@ -857,6 +908,7 @@ function renderMessages() {
   wrap.innerHTML = chat.messages.map(m => `
     <div class="message ${m.role}">
       <div class="bubble">${m.role === 'user' ? escapeHtml(m.text).replace(/\n/g,'<br>') : renderMarkdown(m.text)}</div>
+      ${m.role === 'user' && m.attachments && m.attachments.length ? `<div class="message-attachments">${m.attachments.map(a => `<span class="attachment-chip">${escapeHtml(a.name)}</span>`).join('')}</div>` : ''}
       <div class="msg-time">${new Date(m.ts).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'})}</div>
     </div>
   `).join('');
@@ -871,11 +923,16 @@ function renderAll() {
 }
 
 // ---------- sending ----------
-async function callGemini(apiKey, history, model) {
+async function callGemini(apiKey, history, model, attachments, searchContext) {
   const url = API_BASE + model + ':generateContent?key=' + encodeURIComponent(apiKey);
   const contents = history
     .filter(m => m.role === 'user' || m.role === 'model')
     .map(m => ({ role: m.role, parts: [{ text: m.text }] }));
+  const latestUser = [...contents].reverse().find(m => m.role === 'user');
+  if (latestUser) {
+    if (searchContext) latestUser.parts[0].text += '\n\n' + searchContext;
+    latestUser.parts.push(...attachments);
+  }
 
   const body = {
     system_instruction: { parts: [{ text: SYSTEM_PROMPT }] },
@@ -903,9 +960,91 @@ async function callGemini(apiKey, history, model) {
   return cand.content.parts.map(p => p.text || '').join('');
 }
 
+function onFilesSelected(event) {
+  const selected = Array.from(event.target.files || []);
+  event.target.value = '';
+  for (const file of selected) {
+    const isHtml = /\.html?$/i.test(file.name) || file.type === 'text/html';
+    const isSupported = isHtml || file.type.startsWith('image/') || file.type.startsWith('audio/') ||
+      /\.(png|jpe?g|gif|webp|bmp|heic|heif|avif|mp3|wav|ogg|oga|m4a|aac|flac|aiff?|opus|webm)$/i.test(file.name);
+    if (!isSupported) { toast('Choose an image, audio recording, or HTML file.'); continue; }
+    if (isHtml && file.size > 1024 * 1024) { toast('HTML files must be 1 MB or smaller.'); continue; }
+    const totalSize = pendingAttachments.reduce((sum, item) => sum + item.file.size, 0) + file.size;
+    if (totalSize > 14 * 1024 * 1024) { toast('Attachments must total 14 MB or less.'); continue; }
+    pendingAttachments.push({ file, isHtml });
+  }
+  renderPendingAttachments();
+}
+
+function renderPendingAttachments() {
+  const wrap = document.getElementById('pending-attachments');
+  wrap.innerHTML = pendingAttachments.map((item, index) =>
+    `<span class="attachment-chip"><span>${escapeHtml(item.file.name)}</span><button type="button" aria-label="Remove ${escapeHtml(item.file.name)}" onclick="removePendingAttachment(${index})">×</button></span>`
+  ).join('');
+}
+
+function removePendingAttachment(index) {
+  pendingAttachments.splice(index, 1);
+  renderPendingAttachments();
+}
+
+function readAsDataUrl(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = () => reject(new Error('Could not read attachment: ' + file.name));
+    reader.readAsDataURL(file);
+  });
+}
+
+async function buildAttachmentParts(items) {
+  const parts = [];
+  for (const item of items) {
+    const file = item.file;
+    if (item.isHtml) {
+      parts.push({ text: `\n\nAttached HTML file "${file.name}":\n${await file.text()}` });
+    } else {
+      const dataUrl = await readAsDataUrl(file);
+      parts.push({
+        inline_data: {
+          mime_type: file.type || ({
+            jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', gif: 'image/gif', webp: 'image/webp',
+            bmp: 'image/bmp', heic: 'image/heic', heif: 'image/heif', avif: 'image/avif',
+            mp3: 'audio/mpeg', wav: 'audio/wav', ogg: 'audio/ogg', oga: 'audio/ogg',
+            m4a: 'audio/mp4', aac: 'audio/aac', flac: 'audio/flac', opus: 'audio/opus',
+            aif: 'audio/aiff', aiff: 'audio/aiff', webm: 'audio/webm'
+          }[file.name.split('.').pop().toLowerCase()] || 'application/octet-stream'),
+          data: dataUrl.slice(dataUrl.indexOf(',') + 1)
+        }
+      });
+    }
+  }
+  return parts;
+}
+
+async function searchTavily(apiKey, query) {
+  const res = await fetch('https://api.tavily.com/search', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ api_key: apiKey, query, search_depth: 'basic', max_results: 5, include_answer: true })
+  });
+  let data = null;
+  try { data = await res.json(); } catch (e) {}
+  if (!res.ok) {
+    throw new Error(data && data.message ? data.message : 'Tavily request failed (HTTP ' + res.status + ').');
+  }
+  if (!data || typeof data !== 'object') throw new Error('Tavily returned an invalid response.');
+  const results = Array.isArray(data.results) ? data.results : [];
+  const snippets = results.map(result =>
+    `- ${result.title || 'Search result'}: ${result.content || ''}\n  Source: ${result.url || ''}`
+  );
+  return `Web search results from Tavily (use these sources and include their URLs when relevant):\n${data.answer ? `Summary: ${data.answer}\n` : ''}${snippets.join('\n')}`;
+}
+
 async function sendMessage() {
+  if (isSending) return;
   const input = document.getElementById('msg-input');
-  const text = input.value.trim();
+  const text = input.value.trim() || (pendingAttachments.length ? 'Please review the attached file(s).' : '');
   if (!text) return;
 
   if (!state.settings.apiKey) {
@@ -914,6 +1053,43 @@ async function sendMessage() {
     return;
   }
 
+  isSending = true;
+  setSending(true);
+  let searchContext = '';
+  if (document.getElementById('web-search-toggle').checked) {
+    if (!state.settings.tavilyApiKey) {
+      toast('Add your Tavily API key in ⚙️ Settings first.');
+      document.getElementById('settings-panel').classList.add('open');
+      isSending = false;
+      setSending(false);
+      return;
+    }
+    const approved = window.confirm('Allow Tavily to search the web using this message? Your query will be sent to Tavily.');
+    if (!approved) {
+      document.getElementById('web-search-toggle').checked = false;
+      toast('Continuing without web search.');
+    } else {
+      try {
+        searchContext = await searchTavily(state.settings.tavilyApiKey, text);
+      } catch (err) {
+        toast('Tavily search failed: ' + (err.message || 'Unknown error.'));
+        isSending = false;
+        setSending(false);
+        return;
+      }
+    }
+  }
+
+  const attachments = pendingAttachments.slice();
+  let attachmentParts;
+  try {
+    attachmentParts = await buildAttachmentParts(attachments);
+  } catch (err) {
+    toast(err.message || 'Could not read attachments.');
+    isSending = false;
+    setSending(false);
+    return;
+  }
   let chat = currentChat();
   if (!chat) {
     chat = { id: uid(), title: 'New Chat', createdAt: Date.now(), updatedAt: Date.now(), messages: [] };
@@ -921,17 +1097,22 @@ async function sendMessage() {
     state.currentChatId = chat.id;
   }
 
-  chat.messages.push({ role: 'user', text, ts: Date.now() });
+  chat.messages.push({
+    role: 'user', text,
+    attachments: attachments.map(item => ({ name: item.file.name, type: item.file.type, size: item.file.size })),
+    ts: Date.now()
+  });
   if (chat.title === 'New Chat' || !chat.title) {
     chat.title = text.length > 34 ? text.slice(0, 34) + '…' : text;
   }
   chat.updatedAt = Date.now();
   saveState();
   input.value = '';
+  pendingAttachments = [];
+  renderPendingAttachments();
+  document.getElementById('web-search-toggle').checked = false;
   autoResize(input);
   renderAll();
-  setSending(true);
-
   const wrap = document.getElementById('messages');
   const typingEl = document.createElement('div');
   typingEl.className = 'message model';
@@ -942,7 +1123,7 @@ async function sendMessage() {
   const model = state.settings.model || DEFAULT_MODEL;
 
   try {
-    const replyText = await callGemini(state.settings.apiKey, chat.messages, model);
+    const replyText = await callGemini(state.settings.apiKey, chat.messages, model, attachmentParts, searchContext);
     chat.messages.push({ role: 'model', text: replyText, ts: Date.now() });
   } catch (err) {
     chat.messages.push({ role: 'error', text: '⚠️ ' + (err.message || 'Something went wrong reaching Gemini.'), ts: Date.now() });
@@ -950,6 +1131,7 @@ async function sendMessage() {
 
   chat.updatedAt = Date.now();
   saveState();
+  isSending = false;
   setSending(false);
   renderAll();
 }
@@ -984,6 +1166,8 @@ function init() {
 
   document.getElementById('api-key-input').value = state.settings.apiKey || '';
   updateKeyStatus();
+  document.getElementById('tavily-key-input').value = state.settings.tavilyApiKey || '';
+  updateTavilyKeyStatus();
   populateModelSelect();
 
   if (!state.currentChatId && state.chats.length) state.currentChatId = state.chats[0].id;
